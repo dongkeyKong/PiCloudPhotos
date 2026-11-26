@@ -55,6 +55,8 @@ services:
       - DB_DATABASE_NAME=${DB_DATABASE_NAME}
       - REDIS_HOSTNAME=redis
       - IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+      - IMMICH_TELEMETRY_INCLUDE=false
+      - IMMICH_TRANSCODING_CONCURRENCY=${IMMICH_TRANSCODING_CONCURRENCY:-1}
       - NODE_OPTIONS=--max-old-space-size=1024
     depends_on:
       tailscale:
