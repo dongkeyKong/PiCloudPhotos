@@ -13,12 +13,14 @@ echo -e "${GREEN}    🔒 PiCloud Photos: Secure Family Backup with Tailscale VP
 echo -e "${PURPLE}======================================================================${NC}"
 
 if [ "$EUID" -ne 0 ]; then
-  echo -e "${RED}[!] Please run as root: sudo ./install.sh${NC}"
+  echo -e "${RED}[!] Please run as root: sudo ./install.sh [DISK_DEVICE]${NC}"
   exit 1
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
+
+DISK_ARG="${1:-}"
 
 # 1. Environment & Password Security Hardening
 echo -e "${GREEN}[1/5] Checking configuration and generating secure secrets...${NC}"
@@ -31,9 +33,9 @@ if [ ! -f .env ]; then
     fi
 fi
 
-# Auto-generate a strong random password if default or empty
+# Auto-generate a strong random password if default, placeholder or empty
 CURRENT_PASS=$(grep '^DB_PASSWORD=' .env | cut -d '=' -f2- || true)
-if [[ -z "$CURRENT_PASS" || "$CURRENT_PASS" == "SecureFamilyPass2026!" || "$CURRENT_PASS" == *"CHANGE_ME"* ]]; then
+if [[ -z "$CURRENT_PASS" || "$CURRENT_PASS" == "GENERATE_ON_INSTALL" || "$CURRENT_PASS" == "SecureFamilyPass2026!" || "$CURRENT_PASS" == *"CHANGE_ME"* ]]; then
     NEW_PASS=$(openssl rand -hex 18)
     sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=${NEW_PASS}/" .env
     echo -e "${YELLOW}[*] Generated unique high-entropy database password in .env.${NC}"
@@ -42,31 +44,8 @@ fi
 # Set proper file permissions on .env
 chmod 600 .env
 
-# 2. Swap Space Verification (Crucial for Raspberry Pi stability during ML indexing)
-echo -e "${GREEN}[2/5] Verifying system swap space...${NC}"
-TOTAL_RAM_MB=$(free -m | awk '/^Mem:/{print $2}')
-TOTAL_SWAP_MB=$(free -m | awk '/^Swap:/{print $2}')
-TOTAL_SWAP_MB="${TOTAL_SWAP_MB:-0}"
-
-if [ "$TOTAL_SWAP_MB" -lt 2000 ]; then
-    echo -e "${YELLOW}[*] Swap is under 2GB (current: ${TOTAL_SWAP_MB}MB). Creating 4GB swap on NVMe to prevent OOM...${NC}"
-    if [ -d "/mnt/nvme" ]; then
-        SWAPFILE="/mnt/nvme/picloud_swap"
-        if [ ! -f "$SWAPFILE" ]; then
-            fallocate -l 4G "$SWAPFILE" 2>/dev/null || dd if=/dev/zero of="$SWAPFILE" bs=1M count=4096
-            chmod 600 "$SWAPFILE"
-            mkswap "$SWAPFILE"
-            swapon "$SWAPFILE"
-            if ! grep -q "$SWAPFILE" /etc/fstab; then
-                echo "$SWAPFILE none swap sw 0 0" >> /etc/fstab
-            fi
-            echo -e "${GREEN}[✓] 4GB NVMe swapfile activated.${NC}"
-        fi
-    fi
-fi
-
-# 3. Verify Docker Engine & Compose
-echo -e "${GREEN}[3/5] Verifying Docker and Compose engine...${NC}"
+# 2. Verify Docker Engine & Compose
+echo -e "${GREEN}[2/5] Verifying Docker and Compose engine...${NC}"
 if ! command -v docker &> /dev/null; then
     echo -e "${YELLOW}[*] Installing Docker engine...${NC}"
     curl -fsSL https://get.docker.com -o get-docker.sh
@@ -83,20 +62,50 @@ if [ -n "${SUDO_USER:-}" ] && id -u "$SUDO_USER" &>/dev/null; then
     usermod -aG docker "$SUDO_USER" 2>/dev/null || true
 fi
 
-# 4. Verify NVMe Mount
-echo -e "${GREEN}[4/5] Checking high-speed NVMe storage mount...${NC}"
-if ! mountpoint -q /mnt/nvme && [ ! -d "/mnt/nvme/immich/upload" ]; then
-    echo -e "${YELLOW}[*] NVMe photo directory not initialized. Running setup-nvme.sh...${NC}"
+# 3. Verify NVMe Mount (Executed BEFORE swap allocation so swap is on NVMe, not SD card)
+echo -e "${GREEN}[3/5] Checking high-speed NVMe storage mount...${NC}"
+if ! mountpoint -q /mnt/nvme; then
+    echo -e "${YELLOW}[*] /mnt/nvme is not mounted. Running setup-nvme.sh...${NC}"
     chmod +x setup-nvme.sh
-    ./setup-nvme.sh
+    if [ -n "$DISK_ARG" ]; then
+        ./setup-nvme.sh "$DISK_ARG"
+    else
+        ./setup-nvme.sh
+    fi
+fi
+
+if ! mountpoint -q /mnt/nvme; then
+    echo -e "${RED}[!] FATAL: /mnt/nvme failed to mount. Aborting to protect OS disk.${NC}"
+    exit 1
+fi
+
+# 4. Swap Space Verification (Crucial for Raspberry Pi stability during ML indexing)
+echo -e "${GREEN}[4/5] Verifying system swap space on NVMe...${NC}"
+TOTAL_SWAP_MB=$(free -m | awk '/^Swap:/{print $2}')
+
+if [ "$TOTAL_SWAP_MB" -lt 2000 ]; then
+    echo -e "${YELLOW}[*] Swap is under 2GB (current: ${TOTAL_SWAP_MB}MB). Creating 4GB swap on NVMe to prevent OOM...${NC}"
+    SWAPFILE="/mnt/nvme/picloud_swap"
+    if [ ! -f "$SWAPFILE" ]; then
+        fallocate -l 4G "$SWAPFILE" 2>/dev/null || dd if=/dev/zero of="$SWAPFILE" bs=1M count=4096
+        chmod 600 "$SWAPFILE"
+        mkswap "$SWAPFILE"
+        swapon "$SWAPFILE"
+        if ! grep -q "$SWAPFILE" /etc/fstab; then
+            echo "$SWAPFILE none swap sw,nofail 0 0" >> /etc/fstab
+        fi
+        echo -e "${GREEN}[✓] 4GB NVMe swapfile activated.${NC}"
+    fi
 fi
 
 # Ensure correct POSIX permissions on storage directories
 mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups
 chown -R 999:999 /mnt/nvme/immich/postgres 2>/dev/null || chown -R 1000:1000 /mnt/nvme/immich/postgres 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/postgres
-chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups
-chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups 2>/dev/null || true
+chmod 750 /mnt/nvme/immich/upload
+chown -R 1000:1000 /mnt/nvme/immich/upload 2>/dev/null || true
+chmod 700 /mnt/nvme/immich/database_backups
+chown -R root:root /mnt/nvme/immich/database_backups 2>/dev/null || true
 
 # 5. Pull and Launch Containers
 echo -e "${GREEN}[5/5] Launching Immich + Tailscale zero-trust stack...${NC}"

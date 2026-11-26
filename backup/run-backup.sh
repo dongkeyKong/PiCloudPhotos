@@ -15,8 +15,8 @@ fi
 
 DB_USER="${DB_USERNAME:-postgres}"
 
-# Prevent concurrent backup runs
-LOCK_FILE="/tmp/picloud-backup.lock"
+# Prevent concurrent backup runs (use /run instead of /tmp for security)
+LOCK_FILE="${PICLOUD_LOCK_FILE:-/run/picloud-backup.lock}"
 exec 9>"$LOCK_FILE"
 flock -n 9 || { echo "[!] Backup already running; exiting."; exit 0; }
 
@@ -24,7 +24,8 @@ flock -n 9 || { echo "[!] Backup already running; exiting."; exit 0; }
 if ! mountpoint -q /mnt/nvme; then
     echo "[!] FATAL: /mnt/nvme is not mounted! Aborting backup to protect offsite data." >&2
     if [ -n "${NTFY_TOPIC:-}" ]; then
-        curl -s -d "🚨 PiCloud Backup Aborted: /mnt/nvme is not mounted!" "https://ntfy.sh/${NTFY_TOPIC}" >/dev/null || true
+        TOPIC_CLEAN="${NTFY_TOPIC#https://ntfy.sh/}"
+        curl -s --max-time 10 -d "🚨 PiCloud Backup Aborted: /mnt/nvme is not mounted!" "https://ntfy.sh/${TOPIC_CLEAN}" >/dev/null || true
     fi
     exit 1
 fi
@@ -50,11 +51,11 @@ trap 'rm -f "$TMP_DUMP"' EXIT
 
 docker exec -i immich_postgres pg_dumpall --clean --if-exists -U "$DB_USER" | gzip > "$TMP_DUMP"
 
-if [ ! -s "$TMP_DUMP" ]; then
-    echo "[!] FATAL: Database dump is empty!" >&2
+# Note: gzip of 0 bytes still writes a valid 20-byte header/trailer, so verify uncompressed bytes > 0
+if [ ! -s "$TMP_DUMP" ] || ! gzip -t "$TMP_DUMP" || [ "$(gzip -dc "$TMP_DUMP" | wc -c)" -eq 0 ]; then
+    echo "[!] FATAL: Database dump is empty or corrupt!" >&2
     exit 1
 fi
-gzip -t "$TMP_DUMP"
 mv "$TMP_DUMP" "$DUMP_FILE"
 chmod 600 "$DUMP_FILE"
 echo "[✓] Database snapshot created: $DUMP_FILE ($(du -h "$DUMP_FILE" | awk '{print $1}'))"
@@ -68,11 +69,11 @@ rclone copy "$BACKUP_DIR" "${REMOTE}database_backups" --transfers=4 --fast-list
 
 # 3. Incremental sync of photo repository (Anti-wipe: archive deleted/modified files instead of instant purging)
 echo "[3/3] Syncing photo repository to Encrypted Google Drive (Incremental)..."
-PROGRESS_FLAG=""
+PROGRESS_ARGS=()
 if [ -t 1 ]; then
-    PROGRESS_FLAG="--progress"
+    PROGRESS_ARGS=(--progress)
 else
-    PROGRESS_FLAG="--stats-one-line --stats=60s"
+    PROGRESS_ARGS=(--stats-one-line --stats=60s)
 fi
 
 rclone sync "$UPLOAD_DIR" "${REMOTE}upload" \
@@ -81,7 +82,7 @@ rclone sync "$UPLOAD_DIR" "${REMOTE}upload" \
     --transfers=4 \
     --checkers=8 \
     --fast-list \
-    $PROGRESS_FLAG \
+    "${PROGRESS_ARGS[@]}" \
     --exclude "thumbs/**" \
     --exclude "encoded-video/**"
 
@@ -92,5 +93,6 @@ echo "========================================================================"
 
 # Optional alert notification via ntfy
 if [ -n "${NTFY_TOPIC:-}" ]; then
-    curl -s -d "📸 PiCloud Photos backup completed successfully ($(date +%Y-%m-%d))" "https://ntfy.sh/${NTFY_TOPIC}" >/dev/null || true
+    TOPIC_CLEAN="${NTFY_TOPIC#https://ntfy.sh/}"
+    curl -s --max-time 10 -d "📸 PiCloud Photos backup completed successfully ($(date +%Y-%m-%d))" "https://ntfy.sh/${TOPIC_CLEAN}" >/dev/null || true
 fi
