@@ -19,40 +19,53 @@ fi
 
 DISK="${1:-}"
 if [ -z "$DISK" ]; then
+    if [ ! -t 0 ]; then
+        echo -e "${RED}[!] Error: DISK_DEVICE argument is required in non-interactive mode.${NC}" >&2
+        exit 1
+    fi
     echo -e "${YELLOW}[*] Available Block Devices:${NC}"
     lsblk -e 7,11 -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT,MODEL
     echo ""
-    read -rp "Enter target disk for photo storage (e.g., /dev/nvme0n1 or /dev/sda): " DISK
+    read -rp "Enter target disk for photo storage (e.g., /dev/nvme0n1 or /dev/sda): " DISK || DISK=""
 fi
 
+if [ -z "$DISK" ] || [ ! -b "$DISK" ]; then
+    echo -e "${RED}[!] Error: Device '$DISK' not found or not a block device!${NC}" >&2
+    exit 1
+fi
+
+DISK=$(readlink -f "$DISK" 2>/dev/null || echo "$DISK")
 if [ ! -b "$DISK" ]; then
-    echo -e "${RED}[!] Error: Device '$DISK' not found!${NC}"
+    echo -e "${RED}[!] Error: Resolved device '$DISK' is not a valid block device!${NC}" >&2
     exit 1
 fi
 
 # CRITICAL SAFETY CHECK: Prevent formatting disk holding root or boot partition!
 ROOT_SOURCE=$(findmnt -n -o SOURCE / 2>/dev/null || true)
 BOOT_SOURCE=$(findmnt -n -o SOURCE /boot/firmware 2>/dev/null || findmnt -n -o SOURCE /boot 2>/dev/null || true)
+DISK_MOUNTPOINTS=$(lsblk -rn -o MOUNTPOINT "$DISK" 2>/dev/null || true)
 
-if [[ -n "$ROOT_SOURCE" && "$ROOT_SOURCE" == *"${DISK#/dev/}"* ]] || [[ -n "$BOOT_SOURCE" && "$BOOT_SOURCE" == *"${DISK#/dev/}"* ]]; then
-    echo -e "${RED}[FATAL ERROR] Refusing to format: '$DISK' contains active OS or boot partitions!${NC}"
-    echo -e "Root partition: $ROOT_SOURCE"
-    echo -e "Boot partition: $BOOT_SOURCE"
+if [[ -n "$ROOT_SOURCE" && "$ROOT_SOURCE" == *"${DISK#/dev/}"* ]] \
+   || [[ -n "$BOOT_SOURCE" && "$BOOT_SOURCE" == *"${DISK#/dev/}"* ]] \
+   || echo "$DISK_MOUNTPOINTS" | grep -Eq '^/(boot(/firmware)?)?$'; then
+    echo -e "${RED}[FATAL ERROR] Refusing to format: '$DISK' contains active OS or boot partitions!${NC}" >&2
+    echo -e "Root partition: $ROOT_SOURCE" >&2
+    echo -e "Boot partition: $BOOT_SOURCE" >&2
     exit 1
 fi
 
 # Check if disk or any of its partitions are currently mounted
-MOUNTED_PARTS=$(lsblk -rn -o MOUNTPOINT "$DISK" | grep -v '^$' || true)
+MOUNTED_PARTS=$(echo "$DISK_MOUNTPOINTS" | grep -v '^$' || true)
 if [ -n "$MOUNTED_PARTS" ]; then
-    echo -e "${RED}[!] Warning: Device '$DISK' or its partitions are mounted at:${NC}"
-    echo "$MOUNTED_PARTS"
-    echo -e "${RED}Please unmount them first before running this setup script.${NC}"
+    echo -e "${RED}[!] Warning: Device '$DISK' or its partitions are mounted at:${NC}" >&2
+    echo "$MOUNTED_PARTS" >&2
+    echo -e "${RED}Please unmount them first before running this setup script.${NC}" >&2
     exit 1
 fi
 
 echo -e "\n${YELLOW}[!] WARNING: This will format $DISK with a GPT partition table and ext4 filesystem.${NC}"
 echo -e "${YELLOW}    All data on $DISK will be permanently erased.${NC}"
-read -rp "Are you completely sure you want to format $DISK? (type 'yes'): " CONFIRM
+read -rp "Are you completely sure you want to format $DISK? (type 'yes'): " CONFIRM || CONFIRM=""
 if [[ "$CONFIRM" != "yes" ]]; then
     echo "Aborted."
     exit 0
@@ -97,7 +110,8 @@ fi
 echo -e "${GREEN}[4/5] Updating /etc/fstab with auto-mount options...${NC}"
 # Remove any existing /mnt/nvme entries to avoid duplicates
 sed -i '\|/mnt/nvme|d' /etc/fstab
-echo "UUID=$UUID  /mnt/nvme  ext4  defaults,noatime,commit=30  0  2" >> /etc/fstab
+# nofail and x-systemd.device-timeout prevent unbootable headless Pi if NVMe is delayed on boot
+echo "UUID=$UUID  /mnt/nvme  ext4  defaults,noatime,nofail,x-systemd.device-timeout=15s,commit=30  0  2" >> /etc/fstab
 
 mount -a
 
@@ -108,8 +122,10 @@ echo -e "${GREEN}[5/5] Enforcing POSIX security permissions on /mnt/nvme/immich.
 mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups
 
 # Least-privilege POSIX permissions:
-# Postgres strictly requires 0700 permissions
+# Postgres container runs as UID 999 (postgres) and requires 0700 permissions
+chown -R 999:999 /mnt/nvme/immich/postgres 2>/dev/null || chown -R 1000:1000 /mnt/nvme/immich/postgres 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/postgres
+
 # Uploads and backups: restricted access
 chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups
 chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups 2>/dev/null || true

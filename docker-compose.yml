@@ -47,10 +47,14 @@ services:
       - DB_PASSWORD=${DB_PASSWORD}
       - DB_DATABASE_NAME=${DB_DATABASE_NAME}
       - REDIS_HOSTNAME=redis
+      - IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
     depends_on:
-      - tailscale
-      - redis
-      - database
+      tailscale:
+        condition: service_started
+      redis:
+        condition: service_healthy
+      database:
+        condition: service_healthy
     restart: always
     healthcheck:
       disable: false
@@ -86,7 +90,10 @@ services:
     container_name: immich_redis
     image: docker.io/redis:6.2-alpine@sha256:84882e870547319cf8186eb83ff4b1031b7b7ec37e45f254132bda3a7ff76da9
     healthcheck:
-      test: cmd redis-cli ping || exit 1
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     restart: always
 
   # ============================================================================
@@ -103,7 +110,7 @@ services:
     volumes:
       - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
     healthcheck:
-      test: pg_isready --dbname="${DB_DATABASE_NAME}" --username="${DB_USERNAME}" || exit 1; Chksum="$$(psql --dbname="${DB_DATABASE_NAME}" --username="${DB_USERNAME}" --tuples-only --no-align --command='SELECT COALESCE(SUM(checksum_failures), 0) FROM pg_stat_database')"; test "$$Chksum" ='0' || exit 1
+      test: ["CMD-SHELL", "pg_isready --dbname=\"${DB_DATABASE_NAME}\" --username=\"${DB_USERNAME}\" || exit 1; Chksum=\"$$(psql --dbname=\"${DB_DATABASE_NAME}\" --username=\"${DB_USERNAME}\" --tuples-only --no-align --command='SELECT COALESCE(SUM(checksum_failures), 0) FROM pg_stat_database')\"; test \"$$Chksum\" = '0' || exit 1"]
       interval: 5m
       start_interval: 30s
       start_period: 5m

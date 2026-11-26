@@ -33,7 +33,7 @@ fi
 
 # Auto-generate a strong random password if default or empty
 CURRENT_PASS=$(grep '^DB_PASSWORD=' .env | cut -d '=' -f2- || true)
-if [[ -z "$CURRENT_PASS" || "$CURRENT_PASS" == "SecureFamilyPass2026!" ]]; then
+if [[ -z "$CURRENT_PASS" || "$CURRENT_PASS" == "SecureFamilyPass2026!" || "$CURRENT_PASS" == *"CHANGE_ME"* ]]; then
     NEW_PASS=$(openssl rand -hex 18)
     sed -i "s/^DB_PASSWORD=.*/DB_PASSWORD=${NEW_PASS}/" .env
     echo -e "${YELLOW}[*] Generated unique high-entropy database password in .env.${NC}"
@@ -46,6 +46,7 @@ chmod 600 .env
 echo -e "${GREEN}[2/5] Verifying system swap space...${NC}"
 TOTAL_RAM_MB=$(free -m | awk '/^Mem:/{print $2}')
 TOTAL_SWAP_MB=$(free -m | awk '/^Swap:/{print $2}')
+TOTAL_SWAP_MB="${TOTAL_SWAP_MB:-0}"
 
 if [ "$TOTAL_SWAP_MB" -lt 2000 ]; then
     echo -e "${YELLOW}[*] Swap is under 2GB (current: ${TOTAL_SWAP_MB}MB). Creating 4GB swap on NVMe to prevent OOM...${NC}"
@@ -77,6 +78,11 @@ if ! docker compose version &> /dev/null; then
     apt-get update && apt-get install -y docker-compose-plugin
 fi
 
+# Add sudo invoking user to docker group if applicable
+if [ -n "${SUDO_USER:-}" ] && id -u "$SUDO_USER" &>/dev/null; then
+    usermod -aG docker "$SUDO_USER" 2>/dev/null || true
+fi
+
 # 4. Verify NVMe Mount
 echo -e "${GREEN}[4/5] Checking high-speed NVMe storage mount...${NC}"
 if ! mountpoint -q /mnt/nvme && [ ! -d "/mnt/nvme/immich/upload" ]; then
@@ -87,6 +93,7 @@ fi
 
 # Ensure correct POSIX permissions on storage directories
 mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups
+chown -R 999:999 /mnt/nvme/immich/postgres 2>/dev/null || chown -R 1000:1000 /mnt/nvme/immich/postgres 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/postgres
 chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups
 chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups 2>/dev/null || true
