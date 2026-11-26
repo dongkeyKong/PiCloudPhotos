@@ -99,11 +99,11 @@ if [ "$TOTAL_SWAP_MB" -lt 2000 ]; then
 fi
 
 # Ensure correct POSIX permissions on storage directories
-mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups
+mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups /mnt/nvme/immich/model-cache
 chown -R 999:999 /mnt/nvme/immich/postgres 2>/dev/null || chown -R 1000:1000 /mnt/nvme/immich/postgres 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/postgres
-chmod 750 /mnt/nvme/immich/upload
-chown -R 1000:1000 /mnt/nvme/immich/upload 2>/dev/null || true
+chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/model-cache
+chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/model-cache 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/database_backups
 chown -R root:root /mnt/nvme/immich/database_backups 2>/dev/null || true
 

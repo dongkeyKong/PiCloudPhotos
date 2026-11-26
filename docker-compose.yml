@@ -1,5 +1,12 @@
 version: "3.8"
 
+# Standard logging configuration to prevent flash/SSD wear and unbounded log growth
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   # ============================================================================
   # TAILSCALE: Encrypted Zero-Trust Mesh VPN Sidecar
@@ -25,6 +32,7 @@ services:
       # Bind port 2283 on host LAN and Tailscale mesh
       - "${LOCAL_LAN_IP:-0.0.0.0}:2283:2283"
     restart: always
+    logging: *default-logging
 
   # ============================================================================
   # IMMICH SERVER: Application Backend & Web UI
@@ -47,6 +55,7 @@ services:
       - DB_DATABASE_NAME=${DB_DATABASE_NAME}
       - REDIS_HOSTNAME=redis
       - IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+      - NODE_OPTIONS=--max-old-space-size=1024
     depends_on:
       tailscale:
         condition: service_started
@@ -55,53 +64,64 @@ services:
       database:
         condition: service_healthy
     restart: always
+    logging: *default-logging
     healthcheck:
       disable: false
 
   # ============================================================================
   # MACHINE LEARNING: Facial Recognition, Smart Search & Geocoding
   # Resource-constrained for Raspberry Pi 4/5 (Cortex-A72/A76) stability.
+  # Model TTL (300s) evicts inactive models to prevent PyTorch/ONNX memory creep.
+  # Model weights are stored on NVMe to prevent MicroSD card write wear.
   # ============================================================================
   immich-machine-learning:
     container_name: immich_machine_learning
     image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v1.121.0}
     volumes:
-      - model-cache:/cache
+      - ${MODEL_CACHE_LOCATION:-/mnt/nvme/immich/model-cache}:/cache
     env_file:
       - .env
     environment:
       - MACHINE_LEARNING_WORKERS=${IMMICH_MACHINE_LEARNING_WORKERS:-1}
       - MACHINE_LEARNING_INTER_OP_THREADS=${IMMICH_MACHINE_LEARNING_INTER_OP_THREADS:-1}
       - MACHINE_LEARNING_INTRA_OP_THREADS=${IMMICH_MACHINE_LEARNING_INTRA_OP_THREADS:-2}
+      - MACHINE_LEARNING_MODEL_TTL=300
+      - MACHINE_LEARNING_WORKER_TIMEOUT=120
     deploy:
       resources:
         limits:
           memory: 2048M
     restart: always
+    logging: *default-logging
     healthcheck:
       disable: false
 
   # ============================================================================
   # REDIS: In-Memory Message Broker & Microservice Queues
   # Internal network only: Never exposed outside container bridge
+  # Memory clamped to 128MB to prevent unconstrained RAM exhaustion.
   # ============================================================================
   redis:
     container_name: immich_redis
     image: docker.io/redis:6.2-alpine@sha256:84882e870547319cf8186eb83ff4b1031b7b7ec37e45f254132bda3a7ff76da9
+    command: redis-server --maxmemory 128mb --maxmemory-policy volatile-lru
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
     restart: always
+    logging: *default-logging
 
   # ============================================================================
   # POSTGRESQL + PGVECTO-RS: Vector Database & Metadata Storage
+  # Shared buffers and WAL write delay tuned for NVMe flash endurance.
   # ============================================================================
   database:
     container_name: immich_postgres
     image: docker.io/tensorchord/pgvecto-rs:pg14-v0.2.1@sha256:90724186f0a3517cf6914295b5ab03d7372a92907c030a534cca479b7b365212
     shm_size: 128mb
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "wal_writer_delay=200ms", "-c", "commit_delay=1000"]
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_USER: ${DB_USERNAME}
@@ -117,7 +137,7 @@ services:
       timeout: 15s
       retries: 5
     restart: always
+    logging: *default-logging
 
 volumes:
-  model-cache:
   tailscale-state:

@@ -119,16 +119,16 @@ mount -a
 systemctl enable --now fstrim.timer 2>/dev/null || true
 
 echo -e "${GREEN}[5/5] Enforcing POSIX security permissions on /mnt/nvme/immich...${NC}"
-mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups
+mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups /mnt/nvme/immich/model-cache
 
 # Least-privilege POSIX permissions:
 # Postgres container runs as UID 999 (postgres) and requires 0700 permissions
 chown -R 999:999 /mnt/nvme/immich/postgres 2>/dev/null || chown -R 1000:1000 /mnt/nvme/immich/postgres 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/postgres
 
-# Uploads and backups: restricted access
-chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups
-chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/database_backups 2>/dev/null || true
+# Uploads, model cache and backups: restricted access
+chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/model-cache /mnt/nvme/immich/database_backups
+chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/model-cache 2>/dev/null || true
 
 echo -e "\n${BLUE}======================================================================${NC}"
 echo -e "${GREEN}[✓] NVMe Disk Formatted and Mounted securely at: /mnt/nvme${NC}"

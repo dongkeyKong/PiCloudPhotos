@@ -152,6 +152,20 @@ class TestPiCloudPhotosInvariants(unittest.TestCase):
         )
         self.assertIn("MACHINE_LEARNING_WORKERS", self.compose_content)
         self.assertIn("memory: 2048M", self.compose_content)
+        self.assertIn("MACHINE_LEARNING_MODEL_TTL=300", self.compose_content)
+
+    def test_docker_logging_rotation_prevents_flash_wear(self) -> None:
+        """Verify Docker json-file log rotation caps log growth to protect SSD/SD card endurance"""
+        self.assertIn('max-size: "10m"', self.compose_content)
+        self.assertIn('max-file: "3"', self.compose_content)
+
+    def test_redis_memory_clamping(self) -> None:
+        """Verify Redis is clamped to 128MB to prevent unconstrained RAM exhaustion"""
+        self.assertIn("--maxmemory 128mb", self.compose_content)
+
+    def test_model_cache_offloaded_to_nvme(self) -> None:
+        """Verify ML neural network weights cache is stored on NVMe to prevent MicroSD wear"""
+        self.assertIn("MODEL_CACHE_LOCATION", self.compose_content)
 
     def test_postgres_data_checksums_and_shm(self) -> None:
         """Verify PostgreSQL data checksums and shm_size are configured for data safety"""

@@ -122,9 +122,13 @@ Click the printed link to approve the Pi in your browser. Your Pi is now joined 
      http://picloud-photos:2283
      ```
      *(Do NOT append `/api` — modern Immich mobile app connects directly to base URL!)*
-3. **Turn on Background Backup**:
-   - In Immich, tap **Profile ➔ Backup ➔ Enable Background Backup**.
-   - Photos, Apple Live Photos, RAW images, and 4K HDR videos will now back up automatically over Wi-Fi or cellular data from anywhere in the world!
+3. **Turn on Hardware-Friendly Background Backup**:
+   - In Immich, tap **Profile ➔ Backup**.
+   - Enable **Background Backup**.
+   - **Recommended for Mobile Battery & Thermal Longevity**:
+     - Turn on **"Backup only while charging"** (prevents battery drain and heat during high-volume uploads).
+     - Turn on **"Require Wi-Fi"** (prevents cellular data looping and radio thermal strain).
+   - Photos, Apple Live Photos, RAW images, and 4K HDR videos will now back up automatically with zero device degradation!
 
 ---
 
