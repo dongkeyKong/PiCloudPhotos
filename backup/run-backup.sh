@@ -65,7 +65,11 @@ find "$BACKUP_DIR" -type f -name "immich_db_*.sql.gz" -mtime +7 -delete
 
 # 2. Sync database dumps to Encrypted Google Drive
 echo "[2/3] Uploading encrypted database snapshot to Google Drive..."
-rclone copy "$BACKUP_DIR" "${REMOTE}database_backups" --transfers=4 --fast-list
+rclone copy "$BACKUP_DIR" "${REMOTE}database_backups" \
+    --transfers=4 \
+    --fast-list \
+    --tpslimit 5 \
+    --drive-chunk-size 32M
 
 # 3. Incremental sync of photo repository (Anti-wipe: archive deleted/modified files instead of instant purging)
 echo "[3/3] Syncing photo repository to Encrypted Google Drive (Incremental)..."
@@ -73,7 +77,7 @@ PROGRESS_ARGS=()
 if [ -t 1 ]; then
     PROGRESS_ARGS=(--progress)
 else
-    PROGRESS_ARGS=(--stats-one-line --stats=60s)
+    PROGRESS_ARGS=(--stats-one-line --stats=5m)
 fi
 
 rclone sync "$UPLOAD_DIR" "${REMOTE}upload" \
@@ -82,6 +86,8 @@ rclone sync "$UPLOAD_DIR" "${REMOTE}upload" \
     --transfers=4 \
     --checkers=8 \
     --fast-list \
+    --tpslimit 5 \
+    --drive-chunk-size 32M \
     "${PROGRESS_ARGS[@]}" \
     --exclude "thumbs/**" \
     --exclude "encoded-video/**"

@@ -13,6 +13,7 @@ services:
   # Routes all external family traffic over WireGuard without open router ports.
   # Publishes port 2283 so immich-server (running in tailscale's network) is reachable
   # via MagicDNS (http://picloud-photos:2283) AND local LAN (port 2283).
+  # Set LOCAL_LAN_IP=127.0.0.1 for strict Zero-Trust (Tailscale-only) access!
   # ============================================================================
   tailscale:
     container_name: immich_tailscale
@@ -38,6 +39,7 @@ services:
   # IMMICH SERVER: Application Backend & Web UI
   # Runs inside Tailscale's network namespace (network_mode: service:tailscale)
   # This guarantees MagicDNS http://picloud-photos:2283 routes directly to Immich!
+  # Telemetry locked to false; video transcoding capped to 1 stream to avoid thermal throttling.
   # ============================================================================
   immich-server:
     container_name: immich_server
@@ -55,9 +57,17 @@ services:
       - DB_DATABASE_NAME=${DB_DATABASE_NAME}
       - REDIS_HOSTNAME=redis
       - IMMICH_MACHINE_LEARNING_URL=http://immich-machine-learning:3003
+      - IMMICH_TELEMETRY=false
       - IMMICH_TELEMETRY_INCLUDE=false
       - IMMICH_TRANSCODING_CONCURRENCY=${IMMICH_TRANSCODING_CONCURRENCY:-1}
+      - SHARP_CONCURRENCY=1
+      - MALLOC_ARENA_MAX=2
       - NODE_OPTIONS=--max-old-space-size=1024
+    deploy:
+      resources:
+        limits:
+          cpus: "3.5"
+          memory: 2048M
     depends_on:
       tailscale:
         condition: service_started
@@ -75,20 +85,20 @@ services:
   # Resource-constrained for Raspberry Pi 4/5 (Cortex-A72/A76) stability.
   # Model TTL (300s) evicts inactive models to prevent PyTorch/ONNX memory creep.
   # Model weights are stored on NVMe to prevent MicroSD card write wear.
+  # Isolated environment: Never receives DB passwords or Tailscale auth keys!
   # ============================================================================
   immich-machine-learning:
     container_name: immich_machine_learning
     image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-v1.121.0}
     volumes:
       - ${MODEL_CACHE_LOCATION:-/mnt/nvme/immich/model-cache}:/cache
-    env_file:
-      - .env
     environment:
       - MACHINE_LEARNING_WORKERS=${IMMICH_MACHINE_LEARNING_WORKERS:-1}
       - MACHINE_LEARNING_INTER_OP_THREADS=${IMMICH_MACHINE_LEARNING_INTER_OP_THREADS:-1}
       - MACHINE_LEARNING_INTRA_OP_THREADS=${IMMICH_MACHINE_LEARNING_INTRA_OP_THREADS:-2}
       - MACHINE_LEARNING_MODEL_TTL=300
       - MACHINE_LEARNING_WORKER_TIMEOUT=120
+      - MALLOC_ARENA_MAX=2
     deploy:
       resources:
         limits:
@@ -101,12 +111,12 @@ services:
   # ============================================================================
   # REDIS: In-Memory Message Broker & Microservice Queues
   # Internal network only: Never exposed outside container bridge
-  # Memory clamped to 128MB to prevent unconstrained RAM exhaustion.
+  # Memory clamped to 128MB with noeviction to protect BullMQ job queues.
   # ============================================================================
   redis:
     container_name: immich_redis
     image: docker.io/redis:6.2-alpine@sha256:84882e870547319cf8186eb83ff4b1031b7b7ec37e45f254132bda3a7ff76da9
-    command: redis-server --maxmemory 128mb --maxmemory-policy volatile-lru
+    command: redis-server --maxmemory 128mb --maxmemory-policy noeviction --save "" --appendonly no
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -117,13 +127,28 @@ services:
 
   # ============================================================================
   # POSTGRESQL + PGVECTO-RS: Vector Database & Metadata Storage
-  # Shared buffers and WAL write delay tuned for NVMe flash endurance.
+  # Tuned for NVMe flash: random_page_cost=1.1, max_connections=50, write delay 200ms
   # ============================================================================
   database:
     container_name: immich_postgres
     image: docker.io/tensorchord/pgvecto-rs:pg14-v0.2.1@sha256:90724186f0a3517cf6914295b5ab03d7372a92907c030a534cca479b7b365212
     shm_size: 128mb
-    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "wal_writer_delay=200ms", "-c", "commit_delay=1000"]
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "max_connections=50"
+      - "-c"
+      - "work_mem=8MB"
+      - "-c"
+      - "maintenance_work_mem=128MB"
+      - "-c"
+      - "random_page_cost=1.1"
+      - "-c"
+      - "wal_writer_delay=200ms"
+      - "-c"
+      - "commit_delay=1000"
     environment:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_USER: ${DB_USERNAME}
