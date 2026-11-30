@@ -52,16 +52,24 @@ else
 fi
 
 # 5. Tailscale Mesh Status
-echo -e "\n${YELLOW}─── 🔐 Tailscale Mesh Network ──────────────────────────────────────────${NC}"
+echo -e "\n${YELLOW}─── 🔐 Tailscale Mesh & HTTPS Status ───────────────────────────────────${NC}"
 if docker ps --format '{{.Names}}' | grep -q 'immich_tailscale'; then
     TS_STAT=$(docker exec immich_tailscale tailscale status 2>&1 || true)
     if echo "$TS_STAT" | grep -qi "Logged out"; then
         echo -e "Tailscale Status: ${RED}Logged Out${NC} (Run: sudo docker exec -it immich_tailscale tailscale up)"
     else
         TS_IP=$(docker exec immich_tailscale tailscale ip -4 2>/dev/null || echo "Unknown")
+        TS_DNS=$(docker exec immich_tailscale tailscale status --json 2>/dev/null | grep -o '"DNSName": "[^"]*"' | head -n 1 | cut -d '"' -f 4 | sed 's/\.$//' || true)
         echo -e "Tailscale Status: ${GREEN}Connected & Active${NC}"
         echo -e "Tailscale IPv4  : ${GREEN}${TS_IP}${NC}"
-        echo -e "Tailscale URL   : ${GREEN}http://picloud-photos:2283${NC}"
+        echo -e "Tailscale HTTP  : ${GREEN}http://picloud-photos:2283${NC}"
+        
+        SERVE_CHECK=$(docker exec immich_tailscale tailscale serve status 2>&1 || true)
+        if echo "$SERVE_CHECK" | grep -q "https://"; then
+            echo -e "Tailscale HTTPS : ${GREEN}https://${TS_DNS:-picloud-photos}${NC} [Passkeys/FaceID Ready]"
+        else
+            echo -e "Tailscale HTTPS : ${YELLOW}Not enabled${NC} (Run 'sudo ./enable-https.sh' to unlock Passkeys/TLS)"
+        fi
     fi
 else
     echo "Tailscale container not running."

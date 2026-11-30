@@ -111,6 +111,27 @@ Click the printed link to approve the Pi in your browser. Your Pi is now joined 
 
 ---
 
+## 🔒 Enabling Trusted HTTPS & Passkeys / FaceID (Recommended)
+
+WebAuthn Passkeys and biometric FaceID logins require a trusted HTTPS context. You can turn on automated TLS with **zero open router ports** via Tailscale Serve:
+
+```bash
+sudo ./enable-https.sh
+```
+
+### What This Unlocks:
+1. **Trusted Let's Encrypt Certificate**: No browser warnings or red "Not Secure" badges.
+2. **Passkeys / FaceID**:
+   - In Immich Web or Mobile, go to **Profile ➔ Security ➔ Passkeys**.
+   - Tap **Add Passkey** and authenticate with your phone's FaceID / TouchID sensor.
+   - You and your family can now log in instantly with FaceID—zero passwords to type or forget!
+3. **Admin TOTP (Two-Factor Authentication)**:
+   - In Immich, navigate to **Profile ➔ Security ➔ Two-Factor Authentication**.
+   - Scan the QR code using Google Authenticator, Bitwarden, or 1Password for hardened account recovery.
+4. **Standard Port 443**: Access your server cleanly at `https://picloud-photos.<your-tailnet>.ts.net` without typing port `:2283`.
+
+---
+
 ## 📱 Family Phone Onboarding (Under 3 Minutes)
 
 1. **Install Apps**:
