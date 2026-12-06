@@ -122,17 +122,15 @@ services:
     logging: *default-logging
 
   # ============================================================================
-  # POSTGRESQL + PGVECTO-RS: Vector Database & Metadata Storage
+  # POSTGRESQL + VECTORCHORD: Vector Database & Metadata Storage
   # Tuned for NVMe flash: random_page_cost=1.1, max_connections=50, write delay 200ms
   # ============================================================================
   database:
     container_name: immich_postgres
-    image: docker.io/tensorchord/pgvecto-rs:pg14-v0.2.1
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.3.0-pgvectors0.3.0
     shm_size: 128mb
     command:
       - "postgres"
-      - "-c"
-      - "shared_preload_libraries=vectors.so"
       - "-c"
       - "shared_buffers=128MB"
       - "-c"
