@@ -18,7 +18,7 @@ When hosting family memories, **privacy and reliability are paramount**. PiCloud
         [ immich_tailscale Container Sidecar ]
                          │  (network_mode: "service:tailscale")
                          ▼
-   [ immich_server + PostgreSQL (pgvecto-rs) + Redis ]
+   [ immich_server + PostgreSQL (VectorChord) + Redis ]
                          │
         [ High-Speed Local NVMe Storage (/mnt/nvme) ]
                          │
@@ -50,8 +50,11 @@ cd PiCloudPhotos
 chmod +x *.sh backup/*.sh
 ```
 
-### Step 2: Run the Secure Installer
+### Step 2: Initialize NVMe & Run the Secure Installer
 ```bash
+lsblk -d -o NAME,SIZE,MODEL
+# On Pi 5 (M.2 HAT+): /dev/nvme0n1 | On Pi 4 (USB 3.0 NVMe): /dev/sda
+sudo ./setup-nvme.sh /dev/nvme0n1
 sudo ./install.sh
 ```
 The automated installer will:
@@ -111,23 +114,20 @@ Click the printed link to approve the Pi in your browser. Your Pi is now joined 
 
 ---
 
-## 🔒 Enabling Trusted HTTPS & Passkeys / FaceID (Recommended)
+## 🔒 Enabling Trusted HTTPS & FaceID Autofill (Recommended)
 
-WebAuthn Passkeys and biometric FaceID logins require a trusted HTTPS context. You can turn on automated TLS with **zero open router ports** via Tailscale Serve:
+A trusted HTTPS context eliminates browser warnings and lets your phone's Password Manager (Apple Passwords / Bitwarden) autofill your Immich login with FaceID / TouchID. Enable automated Let's Encrypt TLS with **zero open router ports** via Tailscale Serve:
 
 ```bash
 sudo ./enable-https.sh
 ```
 
+*(Make sure **MagicDNS** and **HTTPS Certificates** are enabled in your [Tailscale DNS Settings](https://login.tailscale.com/admin/dns) first.)*
+
 ### What This Unlocks:
-1. **Trusted Let's Encrypt Certificate**: No browser warnings or red "Not Secure" badges.
-2. **Passkeys / FaceID**:
-   - In Immich Web or Mobile, go to **Profile ➔ Security ➔ Passkeys**.
-   - Tap **Add Passkey** and authenticate with your phone's FaceID / TouchID sensor.
-   - You and your family can now log in instantly with FaceID—zero passwords to type or forget!
-3. **Admin TOTP (Two-Factor Authentication)**:
-   - In Immich, navigate to **Profile ➔ Security ➔ Two-Factor Authentication**.
-   - Scan the QR code using Google Authenticator, Bitwarden, or 1Password for hardened account recovery.
+1. **Trusted Let's Encrypt Certificate**: No browser warnings or "Not Secure" badges.
+2. **FaceID / TouchID Autofill**: Your phone's Password Manager securely saves and autofills your Immich credentials over HTTPS.
+3. **Biometric App Lock**: Inside the Immich mobile app, go to **Profile ➔ App Settings ➔ Security** to enable FaceID / Biometric lock.
 4. **Standard Port 443**: Access your server cleanly at `https://picloud-photos.<your-tailnet>.ts.net` without typing port `:2283`.
 
 ---
@@ -144,12 +144,12 @@ sudo ./enable-https.sh
      ```
      *(Do NOT append `/api` — modern Immich mobile app connects directly to base URL!)*
 3. **Turn on Hardware-Friendly Background Backup**:
-   - In Immich, tap **Profile ➔ Backup**.
-   - Enable **Background Backup**.
+   - In the Immich mobile app, tap the **Cloud icon** (top-right) ➔ **Gear (⚙️) icon**.
    - **Recommended for Mobile Battery & Thermal Longevity**:
-     - Turn on **"Backup only while charging"** (prevents battery drain and heat during high-volume uploads).
-     - Turn on **"Require Wi-Fi"** (prevents cellular data looping and radio thermal strain).
-   - Photos, Apple Live Photos, RAW images, and 4K HDR videos will now back up automatically with zero device degradation!
+     - Keep **Videos use cellular data** = **OFF**
+     - Keep **Photos use cellular data** = **OFF**
+     - Turn **Sync albums** = **ON** (if you want album folders mirrored)
+   - Select your albums and tap **Start Backup**. Photos, Apple Live Photos, RAW images, and 4K HDR videos will now back up automatically over Wi-Fi!
 
 ---
 
