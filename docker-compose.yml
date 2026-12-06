@@ -132,7 +132,7 @@ services:
     command:
       - "postgres"
       - "-c"
-      - "shared_preload_libraries=vchord.so"
+      - "shared_preload_libraries=vchord.so,vectors.so"
       - "-c"
       - "shared_buffers=128MB"
       - "-c"
