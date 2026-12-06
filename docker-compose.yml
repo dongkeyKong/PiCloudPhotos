@@ -15,7 +15,7 @@ services:
   # ============================================================================
   tailscale:
     container_name: immich_tailscale
-    image: tailscale/tailscale:v1.78.1
+    image: tailscale/tailscale:latest
     hostname: picloud-photos
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY:-}
