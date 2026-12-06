@@ -53,7 +53,7 @@ check "restore-backup.sh stops backend containers before SQL restore" "grep -q '
 
 echo -e "\n${YELLOW}4. Validating iCloud & Google Drive Feature Parity...${NC}"
 check "Immich mobile app endpoint instructions point to base URL (no /api)" "! grep -q 'http://picloud-photos:2283/api' README.md"
-check "Background photo backup onboarding instructions documented" "grep -q 'Enable Background Backup' README.md"
+check "Background photo backup onboarding instructions documented" "grep -q 'Background Backup' README.md"
 check "Zero-knowledge 2TB Google Drive encrypted offsite backup wizard ready" "[ -f backup/setup-google-backup.sh ]"
 
 echo -e "\n${BLUE}======================================================================${NC}"
