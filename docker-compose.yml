@@ -1,5 +1,3 @@
-version: "3.8"
-
 # Standard logging configuration to prevent flash/SSD wear and unbounded log growth
 x-logging: &default-logging
   driver: "json-file"
@@ -131,7 +129,7 @@ services:
   # ============================================================================
   database:
     container_name: immich_postgres
-    image: docker.io/tensorchord/pgvecto-rs:pg14-v0.2.1@sha256:90724186f0a3517cf6914295b5ab03d7372a92907c030a534cca479b7b365212
+    image: docker.io/tensorchord/pgvecto-rs:pg14-v0.2.1
     shm_size: 128mb
     command:
       - "postgres"
