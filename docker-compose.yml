@@ -113,7 +113,7 @@ services:
   # ============================================================================
   redis:
     container_name: immich_redis
-    image: docker.io/redis:6.2-alpine@sha256:84882e870547319cf8186eb83ff4b1031b7b7ec37e45f254132bda3a7ff76da9
+    image: docker.io/redis:6.2-alpine
     command: redis-server --maxmemory 128mb --maxmemory-policy noeviction --save "" --appendonly no
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
