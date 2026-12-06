@@ -132,6 +132,8 @@ services:
     command:
       - "postgres"
       - "-c"
+      - "shared_preload_libraries=vectors.so"
+      - "-c"
       - "shared_buffers=128MB"
       - "-c"
       - "max_connections=50"
