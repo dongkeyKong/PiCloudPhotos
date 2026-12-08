@@ -86,8 +86,11 @@ rclone sync "$UPLOAD_DIR" "${REMOTE}upload" \
     --transfers=4 \
     --checkers=8 \
     --fast-list \
-    --tpslimit 5 \
+    --tpslimit 10 \
+    --tpslimit-burst 10 \
     --drive-chunk-size 32M \
+    --drive-stop-on-upload-limit \
+    --order-by size,mixed,50 \
     "${PROGRESS_ARGS[@]}" \
     --exclude "thumbs/**" \
     --exclude "encoded-video/**"
