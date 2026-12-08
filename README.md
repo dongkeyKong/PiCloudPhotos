@@ -153,9 +153,13 @@ sudo ./enable-https.sh
 
 ---
 
-## 📥 Migrating from Google Takeout or iCloud
+## 📥 Migrating Large Libraries (Google Takeout / iCloud)
 
-If you have thousands of existing photos in iCloud or Google Photos, migrate them cleanly with metadata preserved using `immich-go`:
+For **10,000+ existing photos**, use `immich-go` from your PC/Mac over your home LAN (`http://<PI_IP>:2283`) instead of uploading through a phone—it is 10x faster and preserves all Google Takeout JSON dates and GPS metadata.
+
+> **Tip for First-Time Large Loads on Raspberry Pi:**
+> 1. **Pause ML Jobs:** In Immich **Administration ➔ Jobs**, pause **Smart Search** and **Face Detection** while uploading, then resume them overnight.
+> 2. **Minimize Transcoding:** In **Administration ➔ Settings ➔ Video Transcoding Settings**, set **Transcode Policy** to **Only if required** (**Concurrency = 1**, **Threads = 2**).
 
 ```bash
 # Download immich-go CLI
