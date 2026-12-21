@@ -62,6 +62,14 @@ if [ -n "${SUDO_USER:-}" ] && id -u "$SUDO_USER" &>/dev/null; then
     usermod -aG docker "$SUDO_USER" 2>/dev/null || true
 fi
 
+# Ensure Docker waits for /mnt/nvme to mount on cold boot
+mkdir -p /etc/systemd/system/docker.service.d
+cat <<'EOF' > /etc/systemd/system/docker.service.d/wait-nvme.conf
+[Unit]
+RequiresMountsFor=/mnt/nvme
+EOF
+systemctl daemon-reload 2>/dev/null || true
+
 # 3. Verify NVMe Mount (Executed BEFORE swap allocation so swap is on NVMe, not SD card)
 echo -e "${GREEN}[3/5] Checking high-speed NVMe storage mount...${NC}"
 if ! mountpoint -q /mnt/nvme; then
@@ -99,13 +107,13 @@ if [ "$TOTAL_SWAP_MB" -lt 2000 ]; then
 fi
 
 # Ensure correct POSIX permissions on storage directories
-mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups /mnt/nvme/immich/model-cache
+mkdir -p /mnt/nvme/immich/upload /mnt/nvme/immich/postgres /mnt/nvme/immich/database_backups /mnt/nvme/immich/model-cache /mnt/nvme/immich/tailscale
 chown -R 999:999 /mnt/nvme/immich/postgres 2>/dev/null || chown -R 1000:1000 /mnt/nvme/immich/postgres 2>/dev/null || true
 chmod 700 /mnt/nvme/immich/postgres
 chmod 750 /mnt/nvme/immich/upload /mnt/nvme/immich/model-cache
 chown -R 1000:1000 /mnt/nvme/immich/upload /mnt/nvme/immich/model-cache 2>/dev/null || true
-chmod 700 /mnt/nvme/immich/database_backups
-chown -R root:root /mnt/nvme/immich/database_backups 2>/dev/null || true
+chmod 700 /mnt/nvme/immich/database_backups /mnt/nvme/immich/tailscale
+chown -R root:root /mnt/nvme/immich/database_backups /mnt/nvme/immich/tailscale 2>/dev/null || true
 
 # 5. Pull and Launch Containers
 echo -e "${GREEN}[5/5] Launching Immich + Tailscale zero-trust stack...${NC}"

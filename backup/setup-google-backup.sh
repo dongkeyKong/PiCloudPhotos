@@ -59,6 +59,21 @@ if [ -f "/root/.config/rclone/rclone.conf" ]; then
     chmod 600 /root/.config/rclone/rclone.conf
 fi
 
+# Configure logrotate so backup.log never grows unbounded
+cat <<'EOF' > /etc/logrotate.d/picloud-backup
+/mnt/nvme/immich/backup.log {
+    weekly
+    rotate 4
+    maxsize 10M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}
+EOF
+chmod 644 /etc/logrotate.d/picloud-backup
+
 # Add automated nightly cron job at 3:00 AM
 SCRIPT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/run-backup.sh"
 chmod 700 "$SCRIPT_PATH"

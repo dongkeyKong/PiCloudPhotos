@@ -22,7 +22,7 @@ services:
       - TS_STATE_DIR=/var/lib/tailscale
       - TS_USERSPACE=false
     volumes:
-      - tailscale-state:/var/lib/tailscale
+      - ${TAILSCALE_STATE_LOCATION:-/mnt/nvme/immich/tailscale}:/var/lib/tailscale
       - /dev/net/tun:/dev/net/tun
     cap_add:
       - NET_ADMIN
@@ -163,6 +163,3 @@ services:
       retries: 5
     restart: always
     logging: *default-logging
-
-volumes:
-  tailscale-state:

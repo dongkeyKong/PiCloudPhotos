@@ -61,7 +61,13 @@ echo -e "  🔒 Valid TLS Cert    : Auto-provisioned by Let's Encrypt via Tailsc
 echo -e "  🔑 WebAuthn / Passkeys: ${GREEN}READY & SUPPORTED${NC} (HTTPS enabled)"
 echo -e "\n${YELLOW}Next Steps:${NC}"
 echo -e "  1. Open ${GREEN}https://${TS_DOMAIN}${NC} in Safari, Chrome, or your phone browser."
-echo -e "  2. In Immich, go to ${YELLOW}Profile ➔ Security ➔ Passkeys${NC} and register FaceID / TouchID."
+echo -e "  2. In Immich, go to ${YELLOW}Profile ➔ App Settings ➔ Security${NC} to enable FaceID / Biometric lock."
 echo -e "  3. Update the Immich mobile app server endpoint to: ${GREEN}https://${TS_DOMAIN}${NC}"
-echo -e "     (Enjoy seamless FaceID login and zero browser mixed-content warnings!)\n"
+echo -e "     (Enjoy seamless FaceID autofill and zero browser mixed-content warnings!)\n"
+
+if command -v qrencode &>/dev/null && [ -n "$TS_DOMAIN" ]; then
+    echo -e "${GREEN}Scan this QR code on your phone to copy your server URL:${NC}"
+    qrencode -t ANSIUTF8 "https://${TS_DOMAIN}"
+fi
+
 echo -e "${BLUE}======================================================================${NC}\n"
